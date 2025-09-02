@@ -13,13 +13,14 @@
     .card{background:#171a21;border:1px solid #222630;border-radius:12px;padding:16px;margin-top:16px}
     code{background:#0d0f14;padding:2px 6px;border-radius:6px;border:1px solid #2a3040}
     a{color:#7cacf8}
+    .btn {display:inline-block;margin-top:8px;padding:10px 14px;border-radius:10px;background:#7cacf8;color:#0a0e14;text-decoration:none;font-weight:700}
   </style>
 </head>
 <body>
   <main class="wrap">
     <h1>Simple URL Shortener</h1>
     <p class="muted">개인용 단축URL — 깃허브 Pages에서 동작 (서버 없음)</p>
-    <div id="status" class="card">처리 중…</div>
+    <div id="status" class="card">단축 링크는 <code>/go/&lt;slug&gt;</code> 형식입니다.</div>
     <div class="card">
       <h2 style="margin-top:0">사용 방법</h2>
       <ol>
@@ -27,28 +28,24 @@
         <li>접속: <code>/go/slug</code> → 해당 긴URL로 이동</li>
       </ol>
       <p class="muted">예: <code>/go/test</code> → <code>https://example.org/hello</code></p>
+      <p><a class="btn" href="/maker.html">➕ 새 단축링크 만들기 (폼)</a></p>
     </div>
   </main>
   <script>
+    // redirect handler when someone accesses /go/<slug>
     (async function(){
-      const el = document.getElementById('status');
-      // expected path: /go/<slug>
       const m = location.pathname.match(/\/go\/(.+)$/);
-      if (!m) { el.innerHTML = "단축 링크는 <code>/go/&lt;slug&gt;</code> 형식입니다."; return; }
+      if (!m) return;
       const slug = decodeURIComponent(m[1]).replace(/\/+$/,'').trim();
-      if (!slug) { el.textContent = "잘못된 슬러그입니다."; return; }
+      if (!slug) return;
       try {
         const res = await fetch('/redirects.json', {cache:'no-store'});
-        if (!res.ok) throw new Error('redirects.json not found');
+        if (!res.ok) return;
         const map = await res.json();
         const target = map[slug];
-        if (!target) { el.textContent = `등록되지 않은 슬러그: ${slug}`; return; }
-        el.innerHTML = `리다이렉트 중… <br><code>${slug}</code> → <a href="${target}">${target}</a>`;
-        // client-side redirect
+        if (!target) return;
         location.replace(target);
-      } catch (e) {
-        el.textContent = '리다이렉트 설정 파일(redirects.json)을 불러올 수 없습니다.';
-      }
+      } catch (e) {}
     })();
   </script>
 </body>

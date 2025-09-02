@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>단축링크 생성기 (GitHub Pages)</title>
+  <style>
+    body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f1115;color:#e6edf3}
+    .wrap{max-width:860px;margin:auto;padding:28px}
+    h1{font-size:24px;margin:0 0 8px}
+    .muted{color:#9aa4b2;margin:0 0 16px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    label{display:block;margin:10px 0 4px}
+    input,textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #2a3040;background:#0d0f14;color:#e6edf3}
+    .card{background:#171a21;border:1px solid #222630;border-radius:12px;padding:16px;margin-top:16px}
+    .btn{display:inline-block;margin-top:8px;padding:10px 14px;border-radius:10px;background:#7cacf8;color:#0a0e14;text-decoration:none;font-weight:700;cursor:pointer;border:0}
+    .btn.secondary{background:#2a3040;color:#e6edf3}
+    code,pre{background:#0d0f14;border:1px solid #2a3040;border-radius:8px;padding:8px;display:block;white-space:pre-wrap}
+    @media (max-width:760px){.row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>단축링크 생성기</h1>
+    <p class="muted">긴 URL을 넣으면 슬러그를 제안하고, <code>redirects.json</code>에 붙여넣을 코드와 최종 단축주소를 만들어 드립니다.</p>
+
+    <div class="card">
+      <div class="row">
+        <div>
+          <label>긴 URL</label>
+          <input id="long" placeholder="https://example.com/very/long/path?x=1" />
+        </div>
+        <div>
+          <label>슬러그 (원하면 수정)</label>
+          <input id="slug" placeholder="ex: jun, blog, s123" />
+        </div>
+      </div>
+      <button class="btn" id="make">만들기</button>
+      <button class="btn secondary" id="suggest">슬러그 제안</button>
+      <span class="muted" id="exists"></span>
+    </div>
+
+    <div id="out" class="card" style="display:none">
+      <h2 style="margin:0 0 8px">결과</h2>
+      <p><b>단축주소</b>: <a id="short" href="#" target="_blank" rel="noopener"></a>
+        <button class="btn secondary" id="copyShort">복사</button></p>
+      <p><b>redirects.json에 추가할 한 줄</b>:</p>
+      <pre id="line"></pre>
+      <button class="btn secondary" id="copyLine">한 줄 복사</button>
+
+      <h3>업데이트된 redirects.json (미리보기)</h3>
+      <pre id="full"></pre>
+      <button class="btn secondary" id="download">redirects.json 다운로드</button>
+      <p class="muted">깃허브에서 기존 파일을 <b>Edit</b>로 열어 붙여넣거나, 이 파일을 업로드해 교체하세요.</p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px">방법 요약</h3>
+      <ol>
+        <li>위 폼에 긴 URL 입력 → <b>슬러그 제안</b> 클릭</li>
+        <li><b>만들기</b> 누르면 단축주소/JSON 생성</li>
+        <li>깃허브에서 <code>redirects.json</code> 편집 후 붙여넣기 또는 파일 업로드</li>
+        <li>1분 뒤 단축주소 사용</li>
+      </ol>
+      <p class="muted">⚠️ 이 페이지는 깃허브 파일을 자동 저장하지 않습니다(보안상 토큰이 필요). 대신 JSON을 만들어 드립니다.</p>
+    </div>
+  </main>
+
+  <script>
+    const USER = "uubin0304"; // 수아님 전용
+    const BASE = `https://${USER}.github.io`;
+
+    let currentMap = {};
+    async function loadMap(){
+      try {
+        const res = await fetch('/redirects.json', {cache:'no-store'});
+        if (res.ok) currentMap = await res.json();
+      } catch(e){ currentMap = {}; }
+    }
+
+    function normSlug(s){
+      s = (s||'').toString().trim().toLowerCase();
+      s = s.normalize('NFKD').replace(/[\u0300-\u036f]/g,''); // strip accents
+      s = s.replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'');
+      if (s.length < 3) s = s.padEnd(3,'x').slice(0,32);
+      if (s.length > 32) s = s.slice(0,32);
+      return s;
+    }
+
+    function hashSlug(url){
+      const enc = new TextEncoder().encode(url);
+      let h = 0; for (let i=0;i<enc.length;i++){ h = (h*131 + enc[i]) >>> 0; }
+      const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+      let out = ""; for (let i=0;i<6;i++){ out += alphabet[(h >> (i*5)) % alphabet.length]; }
+      return out;
+    }
+
+    function uniqueSlug(base){
+      let s = normSlug(base);
+      if (!s) s = 'u' + hashSlug(String(Math.random()));
+      let i = 1;
+      while (currentMap[s]) { s = `${base}-${i++}`.slice(0,32); }
+      return s;
+    }
+
+    function isValidUrl(u){
+      try { const x = new URL(u); return x.protocol === 'http:' || x.protocol === 'https:'; } catch{ return false; }
+    }
+
+    function formatJSON(obj){
+      return JSON.stringify(obj, null, 2);
+    }
+
+    function copy(text){
+      navigator.clipboard.writeText(text).catch(()=>{});
+    }
+
+    async function main(){
+      await loadMap();
+      const $ = (id)=>document.getElementById(id);
+      const long = $('long'), slug = $('slug'), out = $('out'), exists = $('exists');
+
+      $('suggest').onclick = ()=>{
+        const val = long.value.trim();
+        const proposal = uniqueSlug(val ? new URL(val).hostname.split('.').slice(-2,-1)[0] + '-' + hashSlug(val) : 'link-' + hashSlug(String(Math.random())));
+        slug.value = proposal;
+        exists.textContent = currentMap[proposal] ? '이미 사용 중인 슬러그예요. 다른 제안을 클릭해 보세요.' : '';
+      };
+
+      $('make').onclick = ()=>{
+        const url = long.value.trim();
+        if (!isValidUrl(url)) { alert('URL을 확인하세요 (http/https만 허용)'); return; }
+        let s = normSlug(slug.value || hashSlug(url));
+        if (currentMap[s] && currentMap[s] !== url){
+          if (!confirm(`'${s}'는 이미 존재합니다. 덮어쓰기용 JSON을 만들까요? (기존 링크가 바뀝니다)`)) return;
+        }
+        const next = { ...currentMap, [s]: url };
+        $('short').textContent = `${BASE}/go/${s}`;
+        $('short').href = `${BASE}/go/${s}`;
+        $('line').textContent = `"${s}": "${url}"`;
+        $('full').textContent = formatJSON(next);
+        out.style.display = '';
+        $('copyShort').onclick = ()=>copy(`${BASE}/go/${s}`);
+        $('copyLine').onclick = ()=>copy(`"${s}": "${url}"`);
+        $('download').onclick = ()=>{
+          const blob = new Blob([formatJSON(next)], {type:'application/json'});
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'redirects.json';
+          a.click();
+          URL.revokeObjectURL(a.href);
+        };
+      };
+    }
+    main();
+  </script>
+</body>
+</html>
