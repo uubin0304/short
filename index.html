@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simple URL Shortener</title>
+  <style>
+    body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f1115;color:#e6edf3}
+    .wrap{max-width:720px;margin:auto;padding:28px}
+    h1{font-size:24px;margin:0 0 8px}
+    .muted{color:#9aa4b2;margin:0 0 16px}
+    input,textarea{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #2a3040;background:#0d0f14;color:#e6edf3}
+    .card{background:#171a21;border:1px solid #222630;border-radius:12px;padding:16px;margin-top:16px}
+    code{background:#0d0f14;padding:2px 6px;border-radius:6px;border:1px solid #2a3040}
+    a{color:#7cacf8}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Simple URL Shortener</h1>
+    <p class="muted">개인용 단축URL — 깃허브 Pages에서 동작 (서버 없음)</p>
+    <div id="status" class="card">처리 중…</div>
+    <div class="card">
+      <h2 style="margin-top:0">사용 방법</h2>
+      <ol>
+        <li><b>redirects.json</b>에 <code>"slug": "긴URL"</code> 추가</li>
+        <li>접속: <code>/go/slug</code> → 해당 긴URL로 이동</li>
+      </ol>
+      <p class="muted">예: <code>/go/test</code> → <code>https://example.org/hello</code></p>
+    </div>
+  </main>
+  <script>
+    (async function(){
+      const el = document.getElementById('status');
+      // expected path: /go/<slug>
+      const m = location.pathname.match(/\/go\/(.+)$/);
+      if (!m) { el.innerHTML = "단축 링크는 <code>/go/&lt;slug&gt;</code> 형식입니다."; return; }
+      const slug = decodeURIComponent(m[1]).replace(/\/+$/,'').trim();
+      if (!slug) { el.textContent = "잘못된 슬러그입니다."; return; }
+      try {
+        const res = await fetch('/redirects.json', {cache:'no-store'});
+        if (!res.ok) throw new Error('redirects.json not found');
+        const map = await res.json();
+        const target = map[slug];
+        if (!target) { el.textContent = `등록되지 않은 슬러그: ${slug}`; return; }
+        el.innerHTML = `리다이렉트 중… <br><code>${slug}</code> → <a href="${target}">${target}</a>`;
+        // client-side redirect
+        location.replace(target);
+      } catch (e) {
+        el.textContent = '리다이렉트 설정 파일(redirects.json)을 불러올 수 없습니다.';
+      }
+    })();
+  </script>
+</body>
+</html>
